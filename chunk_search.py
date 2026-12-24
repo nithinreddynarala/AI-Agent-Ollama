@@ -1,5 +1,6 @@
 import os
 import numpy
+import json
 from openai import OpenAI 
 from dotenv import load_dotenv 
 
@@ -12,6 +13,7 @@ client = OpenAI(
 
 EMBED_MODEL = os.getenv("MODEL")
 KB_FOLDER = os.getenv("KB_FOLDER")
+VECTOR_STORE_FILE = os.getenv("VECTOR_STORE_FILE")
 
 def get_embedding(text):
     response = client.embeddings.create(
@@ -94,8 +96,26 @@ def test(user_query,chunks,top_k=3):
         print(f"{r['score']} matching score with {r['source']} of length {r['size']}")
         print(f"{r['text']}\n")
 
-chunks = create_chunks()
-chunks = add_embeddings(chunks)
+def save_vector_store(chunks):
+    with open(VECTOR_STORE_FILE, "w", encoding = "utf-8") as f:
+        json.dump(chunks, f, indent = 4)
+
+def load_vector_store():
+    with open(VECTOR_STORE_FILE, "r", encoding = "utf-8") as f:
+        return json.load(f)
+
+# chunks = create_chunks()
+# chunks = add_embeddings(chunks)
+
+chunks = []
+if os.path.exists(VECTOR_STORE_FILE):
+    chunks = load_vector_store()
+    print(f"Loaded {len(chunks)} chunks from the vector store file {VECTOR_STORE_FILE}")
+else:
+    chunks = create_chunks()
+    chunks = add_embeddings(chunks)
+    save_vector_store(chunks)
+    print(f"Created and embedded {len(chunks)} chunks and saved to the vector store file {VECTOR_STORE_FILE}")
 
 user_query = "When the payment service was down for 47 minutes"
 test(user_query,chunks,3)
