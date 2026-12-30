@@ -1,4 +1,23 @@
 import chromadb
+import os 
+from openai import OpenAI 
+from dotenv import load_dotenv 
+
+load_dotenv()
+
+EMBED_MODEL = os.getenv("MODEL")
+
+client = OpenAI(
+    base_url = os.getenv("BASE_URL"),
+    api_key = os.getenv("API_KEY")
+)
+
+def get_embeddings(text):
+    response = client.embeddings.create(
+        model = EMBED_MODEL,
+        input = text
+    )
+    return response.data[0].embedding 
 
 chunks = {
     "c0": "Leave Policy - Maternity Leave\nMaternity leave is 26 weeks of paid leave for the first two children.",
@@ -10,20 +29,33 @@ chunks = {
 ids = list(chunks.keys())
 documents = list(chunks.values())
 
+embeddings = []
+for doc in documents:
+    emb = get_embeddings(doc)
+    embeddings.append(emb)
+
 chroma = chromadb.Client()
 
 zorvex_collection = chroma.create_collection(
-    name = "zorvex_technology"
+    name = "zorvex_technology",
+    configuration ={
+        "hnsw" : {
+            "space" : "cosine",
+        }
+    }
 )
 
 zorvex_collection.add(
     ids = ids,
-    documents = documents 
+    documents = documents,
+    embeddings = embeddings
 )
 
+query = "when is the production deployment allowed?"
+query_embedding = get_embeddings(query)
 response = zorvex_collection.query(
-    query_texts = ["when is the production deployment allowed?"],
+    query_texts = [query_embedding],
     n_results = 1
 )
 
-print(response)
+print(response["documents"][0][0])
