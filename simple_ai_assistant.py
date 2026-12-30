@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 from tools import tools,run_tool
 from Utilities.utilities import log
+from memory import list_chats,load_chat,save_chat
 
 load_dotenv()
 
@@ -14,12 +15,7 @@ client = OpenAI(
     api_key = os.getenv("API_KEY")
 )
 
-messages = []
-
-MAX_STEPS = 5
-
-messages.append(
-    {
+SYSTEM_PROMPT = {
         "role":"system",
         "content":"You are a helpful, humble assistant for Zorvex Technologies employees. "
         "Answer general questions (programming, science, advice) from your own knowledge. "
@@ -31,7 +27,11 @@ messages.append(
         "If the returned text does not contain the answer, say exactly: I could not find this in the knowledge base. "
         "Keep answers under 100 words."
     }
-)
+
+messages = [SYSTEM_PROMPT]
+
+MAX_STEPS = 5
+
 
 def stream_chat(history):
     stream = client.chat.completions.create(
@@ -99,10 +99,74 @@ def build_tool_calls_payload(tool_calls):
         payload.append(tool_call_dict)
     return payload
 
+def show_chats(chats):
+    chat_number = 1
+    for chat in chats:
+        title = chat["title"]
+        updated = chat["updated"]
+        count = chat["count"]
+        print(f"{chat_number}. {title} ({count} messages, last updated: {updated})")
+        chat_number += 1
+
+existing_chats = list_chats()
+if existing_chats:
+    last_chat = existing_chats[0]
+    answer = input(f"Continue your last chat \"{last_chat['title']}\"? (y/n): ")
+    answer = answer.strip().lower()
+    if answer == "y":
+        data = load_chat(last_chat["path"])
+        if data is None:
+            print(f"Failed to load chat from {last_chat['path']}")
+        else:
+            messages = [SYSTEM_PROMPT] + data["messages"]
+            chat_file_path = last_chat["path"]
+            print(f"Continuing chat from {chat_file_path}")
+
+
 while True:
     user_input = input("YOU: ")
+
     if user_input.lower() in ["exit","bye"]:
         break
+
+    command = user_input.strip().lower()
+
+    if command == "/new":
+        messages = [SYSTEM_PROMPT]
+        chat_file_path = None
+        print("Started a new chat.")
+        continue
+
+    if command == "/chats":
+        chats = list_chats()
+        if chats:
+            show_chats(chats)
+        else:
+            print("No previous chats found.")
+        continue
+
+    if command == "/resume":
+        chats = list_chats()
+        if not chats:
+            print("No previous chats found.")
+            continue
+        show_chats(chats)
+        chat_number = input("Enter the chat number to resume: ")
+        chat_number.strip()
+        if not chat_number:
+            continue
+        if not chat_number.isdigit() or int(chat_number) < 1 or int(chat_number) > len(chats):
+            print("Invalid chat number.")
+            continue
+        selected_chat = chats[int(chat_number) - 1]
+        data = load_chat(selected_chat["path"])
+        if data is None:
+            print(f"Failed to load chat from {selected_chat['path']}")
+            continue
+        messages = [SYSTEM_PROMPT] + data["messages"]
+        chat_file_path = selected_chat["path"]
+        print(f"Resumed chat from {chat_file_path}")
+    
     messages.append(
         {
             "role":"user",
@@ -137,16 +201,23 @@ while True:
                     "content" : str(res)
                 }
             )
-        else:
-            fallback = "Sorry, I could not finish this within the step limit"
-            messages.append(
-                {
-                    "role" : "assistant",
-                    "content" : fallback
-                }
-            )
-            print("Assistant: "+ fallback)
-            continue
+    else:
+        fallback = "Sorry, I could not finish this within the step limit"
+        messages.append(
+            {
+                "role" : "assistant",
+                "content" : fallback
+            }
+        )
+        print("Assistant: "+ fallback)
+        chat_file_path = save_chat(chat_file_path, messages[1:])
+        continue
+
+    messages.append({
+            "role": "assistant",
+            "content": full_response
+    })
+    chat_file_path = save_chat(chat_file_path, messages[1:])
 
 
 
