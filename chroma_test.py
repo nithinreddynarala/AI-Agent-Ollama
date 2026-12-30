@@ -34,9 +34,9 @@ for doc in documents:
     emb = get_embeddings(doc)
     embeddings.append(emb)
 
-chroma = chromadb.Client()
+chroma = chromadb.PersistentClientClient(path="./knowledge_base/chroma_db")
 
-zorvex_collection = chroma.create_collection(
+zorvex_collection = chroma.get_or_create_collection(
     name = "zorvex_technology",
     configuration ={
         "hnsw" : {
@@ -45,7 +45,8 @@ zorvex_collection = chroma.create_collection(
     }
 )
 
-zorvex_collection.add(
+#upsert will update if an Id is existing, otherwise it will insert a new record
+zorvex_collection.upsert(
     ids = ids,
     documents = documents,
     embeddings = embeddings
